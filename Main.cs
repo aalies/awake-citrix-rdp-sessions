@@ -305,20 +305,25 @@ namespace CaffeineCitrix64
                                        proc.ProcessName.Contains("remotedesktop", StringComparison.OrdinalIgnoreCase) ||
                                        proc.ProcessName.Contains("desktopviewer", StringComparison.OrdinalIgnoreCase);
 
-                    if (!isMsrdcOrRdp)
+                    var children = GetChildWindows(mainHwnd);
+                    foreach (IntPtr child in children)
                     {
-                        var children = GetChildWindows(mainHwnd);
-                        foreach (IntPtr child in children)
+                        string cClass = GetWindowClass(child);
+                        string cTitle = GetWindowTitle(child);
+
+                        if (isMsrdcOrRdp && (
+                            cClass.Equals("IHWindowClass", StringComparison.OrdinalIgnoreCase) ||
+                            cClass.Equals("OPWindowClass", StringComparison.OrdinalIgnoreCase) ||
+                            cClass.Equals("OPContainerClass", StringComparison.OrdinalIgnoreCase) ||
+                            cTitle.Contains("Input Capture", StringComparison.OrdinalIgnoreCase) ||
+                            cTitle.Contains("Output Painter", StringComparison.OrdinalIgnoreCase)))
                         {
-                            string cClass = GetWindowClass(child);
-                            string cTitle = GetWindowTitle(child);
-                            bool okChild = SendNonIntrusivePulse(child);
-                            Log($" -> Kindfenster 0x{child.ToInt64():X} ['{cClass}' / '{cTitle}']: {(okChild ? "GESENDET" : $"FEHLER ({Marshal.GetLastWin32Error()})")}");
+                            Log($" -> Kindfenster 0x{child.ToInt64():X} ['{cClass}' / '{cTitle}']: ÜBERSPRUNGEN (verhindert Sound/Beeps)");
+                            continue;
                         }
-                    }
-                    else
-                    {
-                        Log(" -> Kindfenster-Scan für Windows App / RDP übersprungen (verhindert Sound/Beeps durch Input Capture Windows).");
+
+                        bool okChild = SendNonIntrusivePulse(child);
+                        Log($" -> Kindfenster 0x{child.ToInt64():X} ['{cClass}' / '{cTitle}']: {(okChild ? "GESENDET" : $"FEHLER ({Marshal.GetLastWin32Error()})")}");
                     }
                 }
                 catch (Exception ex)
