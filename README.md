@@ -1,6 +1,6 @@
 # CaffeineCitrix64 (awake-citrix-rdp-sessions)
 
-[![GitHub Release](https://img.shields.io/github/v/release/aalies/awake-citrix-rdp-sessions)](https://github.com/aalies/awake-citrix-rdp-sessions/releases/latest)
+[![GitHub Release](https://img.shields.io/github/v/release/aalies/awake-citrix-rdp-sessions?display_name=tag&cacheSeconds=300)](https://github.com/aalies/awake-citrix-rdp-sessions/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/aalies/awake-citrix-rdp-sessions/blob/master/LICENSE.md)
 
 64-Bit-Keep-Awake-Utility (`.NET 8` / Windows Forms) für die **Citrix Workspace App** (`wfica32` / `CDViewer`) sowie **Windows App / RDP** mit System-Tray-Steuerung, Aktivitäts-/Vordergrundprüfung und Live-Debug-Log.
