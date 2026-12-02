@@ -41,8 +41,10 @@ namespace CaffeineCitrix64
         private readonly DebugLogForm _logForm;
         private readonly string _logFilePath;
 
+        private enum PulseMode { F15, Control, MouseMove }
+
         private bool _isActive = true;
-        private bool _useMouseMoveOnly = false; // F15 default
+        private PulseMode _pulseMode = PulseMode.Control;
         private List<string> _targetKeywords = new List<string> { "wfica", "cdviewer", "citrix", "msrdc", "remotedesktop", "desktopviewer" };
 
         private readonly string _configFilePath;
@@ -53,6 +55,7 @@ namespace CaffeineCitrix64
         private const uint WM_KEYDOWN = 0x0100;
         private const uint WM_KEYUP = 0x0101;
         private const int VK_F15 = 0x7E;
+        private const int VK_CONTROL = 0x11;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct LASTINPUTINFO
@@ -65,6 +68,9 @@ namespace CaffeineCitrix64
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", EntryPoint = "MapVirtualKeyW", ExactSpelling = true)]
+        private static extern uint MapVirtualKey(uint uCode, uint uMapType);
 
         [DllImport("user32.dll")]
         private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
@@ -160,17 +166,25 @@ namespace CaffeineCitrix64
 
         private void OnToggleMode(object? sender, EventArgs e)
         {
-            _useMouseMoveOnly = !_useMouseMoveOnly;
+            _pulseMode = _pulseMode switch
+            {
+                PulseMode.F15 => PulseMode.Control,
+                PulseMode.Control => PulseMode.MouseMove,
+                _ => PulseMode.F15
+            };
             UpdateModeMenuText();
             SaveSettings();
-            Log($"Impuls-Modus gewechselt auf: {(_useMouseMoveOnly ? "WM_MOUSEMOVE" : "VK_F15")}");
+            Log($"Impuls-Modus gewechselt auf: {_pulseMode}");
         }
 
         private void UpdateModeMenuText()
         {
-            _modeItem.Text = _useMouseMoveOnly
-                ? "Modus: Nur Maus-Impuls (minimale Mausbewegung)"
-                : "Modus: F15-Taste (ohne WM_ACTIVATE)";
+            _modeItem.Text = _pulseMode switch
+            {
+                PulseMode.Control => "Modus: Strg / Control (ohne WM_ACTIVATE)",
+                PulseMode.MouseMove => "Modus: Nur Maus-Impuls (minimale Mausbewegung)",
+                _ => "Modus: F15-Taste (ohne WM_ACTIVATE)"
+            };
         }
 
         private void LoadSettings()
@@ -179,6 +193,7 @@ namespace CaffeineCitrix64
             {
                 if (File.Exists(_configFilePath))
                 {
+                    PulseMode? configuredMode = null;
                     foreach (var line in File.ReadAllLines(_configFilePath))
                     {
                         var trimmed = line.Trim();
@@ -192,18 +207,31 @@ namespace CaffeineCitrix64
                             {
                                 if (bool.TryParse(val, out bool result))
                                 {
-                                    _useMouseMoveOnly = result;
+                                    _pulseMode = result ? PulseMode.MouseMove : PulseMode.F15;
                                 }
                             }
                             else if (key == "mode")
                             {
                                 if (val.Equals("mousemove", StringComparison.OrdinalIgnoreCase) || val.Equals("mouse", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    _useMouseMoveOnly = true;
+                                    configuredMode = PulseMode.MouseMove;
                                 }
                                 else if (val.Equals("f15", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    _useMouseMoveOnly = false;
+                                    configuredMode = PulseMode.F15;
+                                }
+                                else if (val.Equals("control", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    configuredMode = PulseMode.Control;
+                                }
+                                else if (val.Equals("shift", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    configuredMode = PulseMode.F15;
+                                    Log("WARNUNG: Mode=Shift wurde wegen wiederholter Einrastfunktions-Dialoge entfernt. Verwende F15; Strg muss ausdrücklich mit Mode=Control gewählt werden.");
+                                }
+                                else
+                                {
+                                    Log($"Unbekannter Impuls-Modus '{val}'. Erlaubt: F15, Control, MouseMove.");
                                 }
                             }
                             else if (key == "targetkeywords" || key == "keywords")
@@ -220,11 +248,12 @@ namespace CaffeineCitrix64
                             }
                         }
                     }
-                    Log($"Konfiguration geladen aus '{_configFilePath}': Mode={(_useMouseMoveOnly ? "MouseMove" : "F15")}, TargetKeywords=[{string.Join(", ", _targetKeywords)}]");
+                    _pulseMode = configuredMode ?? _pulseMode;
+                    Log($"Konfiguration geladen aus '{_configFilePath}': Mode={_pulseMode}, TargetKeywords=[{string.Join(", ", _targetKeywords)}]");
                 }
                 else
                 {
-                    Log($"Keine Konfigurationsdatei gefunden unter '{_configFilePath}'. Verwende Standardwerte (TargetKeywords=[{string.Join(", ", _targetKeywords)}], Mode=F15).");
+                    Log($"Keine Konfigurationsdatei gefunden unter '{_configFilePath}'. Verwende Standardwerte (TargetKeywords=[{string.Join(", ", _targetKeywords)}], Mode=Control).");
                 }
             }
             catch (Exception ex)
@@ -239,8 +268,8 @@ namespace CaffeineCitrix64
             {
                 var sb = new StringBuilder();
                 sb.AppendLine("# CaffeineCitrix64 Properties File");
-                sb.AppendLine($"UseMouseMoveOnly={_useMouseMoveOnly}");
-                sb.AppendLine($"Mode={(_useMouseMoveOnly ? "MouseMove" : "F15")}");
+                sb.AppendLine($"UseMouseMoveOnly={_pulseMode == PulseMode.MouseMove}");
+                sb.AppendLine($"Mode={_pulseMode}");
                 sb.AppendLine($"TargetKeywords={string.Join(",", _targetKeywords)}");
                 File.WriteAllText(_configFilePath, sb.ToString(), Encoding.UTF8);
             }
@@ -296,7 +325,15 @@ namespace CaffeineCitrix64
                     string title = GetWindowTitle(mainHwnd);
                     string className = GetWindowClass(mainHwnd);
 
-                    Log($"Ziel: '{proc.ProcessName}' (PID {proc.Id}) | HWND 0x{mainHwnd.ToInt64():X} | Klasse '{className}' | Titel '{title}'");
+                    Log($"Ziel: '{proc.ProcessName}' (PID {proc.Id}) | HWND 0x{mainHwnd.ToInt64():X} | Klasse '{className}' | Titel '{title}' | Mode={_pulseMode}");
+
+                    var children = GetChildWindows(mainHwnd);
+                    if (_pulseMode == PulseMode.Control)
+                    {
+                        bool okControl = SendSingleControlPulse(mainHwnd, children);
+                        Log($" -> Einzelner Strg-Impuls: {(okControl ? "GESENDET" : $"FEHLER ({Marshal.GetLastWin32Error()})")}");
+                        continue;
+                    }
 
                     bool okMain = SendNonIntrusivePulse(mainHwnd);
                     Log($" -> Hauptfenster: {(okMain ? "GESENDET" : $"FEHLER ({Marshal.GetLastWin32Error()})")}");
@@ -305,7 +342,6 @@ namespace CaffeineCitrix64
                                        proc.ProcessName.Contains("remotedesktop", StringComparison.OrdinalIgnoreCase) ||
                                        proc.ProcessName.Contains("desktopviewer", StringComparison.OrdinalIgnoreCase);
 
-                    var children = GetChildWindows(mainHwnd);
                     foreach (IntPtr child in children)
                     {
                         string cClass = GetWindowClass(child);
@@ -337,18 +373,44 @@ namespace CaffeineCitrix64
             }
         }
 
+        private bool SendSingleControlPulse(IntPtr mainHwnd, List<IntPtr> children)
+        {
+            IntPtr target = children.Find(child =>
+                GetWindowClass(child).Equals("CtxICADisp", StringComparison.OrdinalIgnoreCase));
+            if (target == IntPtr.Zero)
+            {
+                target = mainHwnd;
+                Log(" -> Kein CtxICADisp gefunden: Strg nur an das Hauptfenster, keine Kindfenster.");
+            }
+            else
+            {
+                Log(" -> Strg nur an CtxICADisp, nicht an Hauptfenster oder weitere Kindfenster.");
+            }
+
+            Log($" -> Strg-Ziel: HWND 0x{target.ToInt64():X} | Klasse '{GetWindowClass(target)}'");
+            return SendNonIntrusivePulse(target);
+        }
+
         private bool SendNonIntrusivePulse(IntPtr hWnd)
         {
-            if (_useMouseMoveOnly)
+            if (_pulseMode == PulseMode.MouseMove)
             {
                 IntPtr lParam = (IntPtr)((1 << 16) | 1);
                 return PostMessage(hWnd, WM_MOUSEMOVE, IntPtr.Zero, lParam);
             }
             else
             {
-                bool down = PostMessage(hWnd, WM_KEYDOWN, (IntPtr)VK_F15, (IntPtr)0x00010001);
+                int virtualKey = _pulseMode == PulseMode.Control ? VK_CONTROL : VK_F15;
+                uint scanCode = MapVirtualKey((uint)virtualKey, 0); // MAPVK_VK_TO_VSC
+                if (scanCode == 0)
+                {
+                    throw new InvalidOperationException($"Für Modus {_pulseMode} konnte kein Scancode ermittelt werden.");
+                }
+
+                uint keyDownLParam = (scanCode << 16) | 1u;
+                bool down = PostMessage(hWnd, WM_KEYDOWN, (IntPtr)virtualKey, (IntPtr)(long)keyDownLParam);
                 System.Threading.Thread.Sleep(20);
-                bool up = PostMessage(hWnd, WM_KEYUP, (IntPtr)VK_F15, unchecked((IntPtr)0xC0010001));
+                bool up = PostMessage(hWnd, WM_KEYUP, (IntPtr)virtualKey, (IntPtr)(long)(keyDownLParam | 0xC0000000u));
                 return down && up;
             }
         }

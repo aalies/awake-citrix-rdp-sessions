@@ -22,10 +22,13 @@ Provide a lightweight, reliable 64-bit keep-awake utility (`win-x64`, `.NET 8`, 
 - **Target Discovery & Background Pulse (`OnTick`, `FindCitrixProcesses`, `GetChildWindows`, `SendNonIntrusivePulse`):**  
   - Enumerates running processes matching configurable `TargetKeywords` (default: `wfica`, `cdviewer`, `citrix`, `msrdc`, `remotedesktop`, `desktopviewer`) with a non-zero `MainWindowHandle`, explicitly excluding `Environment.ProcessId`.  
   - Discovers visible child windows via `EnumChildWindows` + `IsWindowVisible` (skipped for Windows App / RDP processes like `msrdc`, `remotedesktop`, `desktopviewer` to prevent audio beeps/sounds in input capture windows).  
-  - Dispatches non-intrusive messages via `PostMessage` using either:
-    - `VK_F15` (`WM_KEYDOWN` / `WM_KEYUP` without `WM_ACTIVATE`, **default**, `_useMouseMoveOnly = false`): Highly reliable across Citrix VDA and RDP/Windows App because virtual key presses are strictly interpreted as user activity.
-    - `WM_MOUSEMOVE` at `(1, 1)` (alternative mode, `_useMouseMoveOnly = true`): Sends a single mouse movement message to the top-left corner of the window without moving the physical cursor.  
+  - Dispatches messages without activating windows via `PostMessage`, using `PulseMode` (`F15`, `Control`, `MouseMove`). The tray cycles F15 -> Control -> MouseMove -> F15 and saves the selection.
+    - `VK_F15` or `VK_CONTROL` (`WM_KEYDOWN` / `WM_KEYUP` without `WM_ACTIVATE`): Uses `MapVirtualKey` (`MAPVK_VK_TO_VSC`) for a matching scan code, with repeat count 1 and previous/transition state bits set for key-up, separated by 20 ms. Mapping failure is logged by the per-process error handler without sending a key message. Control is the default without configuration and is also selected by the shipped configuration; it is not a proven keep-awake solution. Control may trigger remote shortcuts or the Windows mouse pointer locator.
+    - `WM_MOUSEMOVE` at `(1, 1)`: Sends a single mouse movement message to the top-left corner of the window without moving the physical cursor.
+  - `Mode=F15|Control|MouseMove` overrides legacy `UseMouseMoveOnly` regardless of line order. Existing mouse aliases remain supported. Control is the default when no setting or configuration file is present. Shift was removed after repeated single pulses at 30-second intervals still triggered Sticky Keys; legacy `Mode=Shift` logs a warning and selects F15, never silently opts into Control. Do not change accessibility settings to hide synthetic-input side effects.
+  - Control dispatches exactly one key pair per target process: only to the first visible `CtxICADisp` child, or only to the main window if none exists. The selected target/fallback is logged; never also broadcast Control to wrapper/render windows, which can multiply remote input. F15/mouse dispatch and existing RDP child filters remain unchanged.
 - **Logging (`DebugLogForm` + `caffeine_debug.log`):**  
+  - Includes the selected mode per target. `GESENDET` confirms queueing only; remote delivery and idle-counter resets require an end-to-end session test.
   - Appends timestamped entries thread-safely via `InvokeRequired` / `BeginInvoke`.  
   - Intercepts `FormClosing` (`CloseReason.UserClosing`) to hide the log window instead of terminating the tray application.
 
