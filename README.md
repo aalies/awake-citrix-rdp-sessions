@@ -1,5 +1,7 @@
 # CaffeineCitrix64 (awake-citrix-rdp-sessions)
 
+**Languages: Deutsch | [English](README_EN.md)**
+
 [![GitHub Release](https://img.shields.io/github/v/release/aalies/awake-citrix-rdp-sessions?display_name=tag&cacheSeconds=300)](https://github.com/aalies/awake-citrix-rdp-sessions/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/aalies/awake-citrix-rdp-sessions/blob/master/LICENSE.md)
 
